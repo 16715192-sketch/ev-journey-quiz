@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EV Journey Quiz - เกมตอบคำถามรถยนต์ไฟฟ้า</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Kanit', sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+    }
+    .checkered-bg {
+      background-image: linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+    .qr-box {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 12px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .qr-box img, .qr-box canvas {
+      display: block;
+      margin: 0 auto;
+    }
+    .light-dot {
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      background: #334155;
+      border: 3px solid #0f172a;
+      transition: all 0.15s ease;
+    }
+    .light-red { background: #ef4444; box-shadow: 0 0 24px #ef4444; }
+    .light-yellow { background: #facc15; box-shadow: 0 0 24px #facc15; }
+    .light-green { background: #22c55e; box-shadow: 0 0 28px #22c55e; }
+
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      .no-print { display: none !important; }
+      .print-grid {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 12px !important;
+      }
+      .print-card {
+        border: 2px solid #000000 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        padding: 12px !important;
+      }
+      .print-card h3, .print-card p, .print-card span {
+        color: #000000 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- HEADER -->
+  <header class="no-print border-b border-slate-700 bg-slate-900/90 sticky top-0 z-40 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="goHome()">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-red-500 to-amber-500 flex items-center justify-center text-2xl shadow-lg">🏎️</div>
+        <div>
+          <h1 class="text-xl md:text-2xl font-extrabold tracking-wide text-white">EV Journey Quiz</h1>
+          <p class="text-xs text-slate-400">สแกน QR Code • นับถอยหลัง 3 วิ • ตอบไว 5 วิ</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openUrlModal()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-semibold text-amber-400 transition">
+          ⚙️ ตั้งค่าลิงก์เว็บ (URL)
+        </button>
+        <button onclick="window.print()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition">
+          🖨️ พิมพ์ QR ทั้ง 30 ข้อ
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HOME / QR GALLERY VIEW -->
+  <main id="home-view" class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Banner -->
+    <div class="no-print mb-6 rounded-2xl p-5 bg-gradient-to-r from-red-600/20 via-amber-500/20 to-emerald-500/20 border border-slate-700 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div>
+        <h2 class="text-lg md:text-xl font-bold text-white">🏁 คลังคิวอาร์โค้ดคำถามทั้ง 30 ข้อ</h2>
+        <p class="text-sm text-slate-300 mt-1">สแกนข้อไหนก็เข้าข้อนั้นได้ทันที • เล่นซ้ำได้ไม่จำกัดครั้ง • พิมพ์ไปติดตามจุดต่าง ๆ ได้เลย</p>
+        <p id="current-base-url-label" class="text-xs text-amber-300 mt-2 break-all"></p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="startQuestion(1)" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 font-bold text-white shadow-lg transition">
+          ▶ ทดลองเล่นข้อ 1
+        </button>
+      </div>
+    </div>
+
+    <!-- Category Filter -->
+    <div id="category-filters" class="no-print flex flex-wrap gap-2 mb-6"></div>
+
+    <!-- QR Cards Grid -->
+    <div id="qr-grid" class="print-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- QUIZ VIEW -->
+  <section id="quiz-view" class="hidden min-h-[calc(100vh-80px)] flex flex-col items-center justify-center px-4 py-8">
+    <div class="w-full max-w-xl">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between mb-4">
+        <button onclick="goHome()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm text-slate-200 transition">
+          ← กลับหน้ารวม QR
+        </button>
+        <span id="quiz-badge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-sm font-bold">
+          ข้อที่ 1 / 30
+        </span>
+      </div>
+
+      <!-- Countdown Overlay (3 Seconds Racing Lights) -->
+      <div id="countdown-screen" class="rounded-3xl bg-slate-900 border-2 border-slate-700 p-8 text-center shadow-2xl">
+        <p class="text-slate-400 text-sm mb-4" id="countdown-cat"></p>
+        <h2 class="text-2xl font-bold text-white mb-6" id="countdown-title">เตรียมตัวออกสตาร์ท!</h2>
+        <!-- Racing Start Lights -->
+        <div class="inline-flex items-center gap-4 bg-slate-950 px-6 py-4 rounded-2xl border border-slate-800 mb-6">
+          <div id="light-1" class="light-dot"></div>
+          <div id="light-2" class="light-dot"></div>
+          <div id="light-3" class="light-dot"></div>
+        </div>
+        <div id="countdown-number" class="text-7xl md:text-8xl font-extrabold text-amber-400 leading-none my-2">3</div>
+        <p class="text-slate-400 text-sm mt-4">มีเวลาตอบ 5 วินาที หลังไฟเขียวขึ้น!</p>
+      </div>
+
+      <!-- Active Question Screen -->
+      <div id="question-screen" class="hidden rounded-3xl bg-slate-900 border-2 border-slate-700 p-6 md:p-8 shadow-2xl">
+        <!-- Timer Bar -->
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-bold text-amber-400">⏱️ เวลาที่เหลือ</span>
+          <span id="timer-text" class="text-2xl font-extrabold text-white">5.0 วิ</span>
+        </div>
+        <div class="w-full h-3.5 bg-slate-800 rounded-full overflow-hidden mb-6">
+          <div id="timer-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-100" style="width: 100%"></div>
+        </div>
+
+        <p id="question-category" class="text-xs font-semibold text-sky-400 uppercase tracking-wider mb-2"></p>
+        <h2 id="question-text" class="text-xl md:text-2xl font-bold text-white leading-snug mb-6"></h2>
+
+        <div class="grid grid-cols-1 gap-3">
+          <button id="btn-a" onclick="submitAnswer('A')" class="w-full text-left p-4 rounded-2xl bg-slate-800 hover:bg-sky-600/30 border-2 border-slate-600 hover:border-sky-400 transition flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-sky-500 text-white font-extrabold flex items-center justify-center shrink-0">A</span>
+            <span id="text-a" class="text-lg font-semibold text-white"></span>
+          </button>
+          <button id="btn-b" onclick="submitAnswer('B')" class="w-full text-left p-4 rounded-2xl bg-slate-800 hover:bg-amber-600/30 border-2 border-slate-600 hover:border-amber-400 transition flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 font-extrabold flex items-center justify-center shrink-0">B</span>
+            <span id="text-b" class="text-lg font-semibold text-white"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Result Screen -->
+      <div id="result-screen" class="hidden rounded-3xl bg-slate-900 border-2 border-slate-700 p-8 text-center shadow-2xl">
+        <div id="result-icon" class="text-6xl mb-3">🏆</div>
+        <h2 id="result-title" class="text-3xl font-extrabold mb-2"></h2>
+        <p id="result-message" class="text-lg text-slate-200 mb-4"></p>
+        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 mb-6 text-left">
+          <p class="text-xs text-slate-400 mb-1">คำตอบที่ถูกต้อง:</p>
+          <p id="result-answer" class="text-base font-bold text-emerald-400"></p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+          <button onclick="retryCurrent()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
+            🔄 เล่นข้อนี้อีกครั้ง
+          </button>
+          <button onclick="goHome()" class="px-6 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold transition">
+            📋 กลับหน้ารวม QR
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- QR ZOOM MODAL -->
+  <div id="qr-modal" class="no-print hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeQrModal(event)">
+    <div class="bg-slate-900 border border-slate-600 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl" onclick="event.stopPropagation()">
+      <h3 id="modal-qr-title" class="text-xl font-extrabold text-white mb-1"></h3>
+      <p id="modal-qr-sub" class="text-sm text-slate-300 mb-4"></p>
+      <div class="qr-box mb-4 shadow-lg" id="modal-qr-container"></div>
+      <p id="modal-qr-url" class="text-[11px] text-slate-400 break-all mb-4"></p>
+      <div class="flex gap-2 justify-center">
+        <button id="modal-play-btn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm">
+          ▶ เล่นข้อนี้เลย
+        </button>
+        <button onclick="document.getElementById('qr-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">
+          ปิด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- URL SETTINGS MODAL -->
+  <div id="url-modal" class="no-print hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="bg-slate-900 border border-slate-600 rounded-3xl p-6 max-w-md w-full shadow-2xl">
+      <h3 class="text-xl font-extrabold text-white mb-2">⚙️ ตั้งค่าลิงก์เว็บ (Base URL)</h3>
+      <p class="text-sm text-slate-300 mb-4">วางลิงก์เว็บที่คุณอัปโหลดไฟล์นี้ไว้ (เช่น <code>https://ชื่อของคุณ.github.io/ev-journey-quiz/</code>) เพื่อให้ QR Code ทั้ง 30 อันสแกนเข้าได้จริงจากมือถือทุกเครื่อง</p>
+      <input id="base-url-input" type="url" placeholder="https://16715192-sketch.github.io/ev-journey-quiz/" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-600 text-white text-sm mb-4 focus:outline-none focus:border-amber-400" />
+      <div class="flex gap-2 justify-end">
+        <button onclick="resetBaseUrl()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold">ใช้ลิงก์ปัจจุบัน</button>
+        <button onclick="document.getElementById('url-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold">ยกเลิก</button>
+        <button onclick="saveBaseUrl()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">บันทึก & อัปเดต QR</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const QUESTIONS = [
+      // 1. ความหมายและความรู้เบื้องต้นเกี่ยวกับรถยนต์ไฟฟ้า
+      { id: 1, cat: "1. ความรู้เบื้องต้น EV", q: "รถยนต์ไฟฟ้าใช้พลังงานหลักจากอะไร?", a: "น้ำมันเชื้อเพลิง", b: "แบตเตอรี่ไฟฟ้า", ans: "B" },
+      { id: 2, cat: "1. ความรู้เบื้องต้น EV", q: "รถยนต์ไฟฟ้าแบบ BEV ใช้เครื่องยนต์ประเภทใดในการขับเคลื่อน?", a: "มอเตอร์ไฟฟ้า", b: "เครื่องยนต์ดีเซล", ans: "A" },
+      { id: 3, cat: "1. ความรู้เบื้องต้น EV", q: "รถยนต์ไฟฟ้าแบบ BEV ต้องเติมน้ำมันหรือไม่?", a: "ต้องเติม", b: "ไม่ต้องเติม", ans: "B" },
+      { id: 4, cat: "1. ความรู้เบื้องต้น EV", q: "คำว่า EV ย่อมาจากอะไร?", a: "Electric Vehicle", b: "Energy Vehicle", ans: "A" },
+      { id: 5, cat: "1. ความรู้เบื้องต้น EV", q: "รถยนต์ไฟฟ้าแบบ BEV ต้องชาร์จพลังงานจากที่ใด?", a: "ปั๊มน้ำมัน", b: "แหล่งจ่ายไฟฟ้า", ans: "B" },
+
+      // 2. ส่วนประกอบของรถยนต์ไฟฟ้า
+      { id: 6, cat: "2. ส่วนประกอบของ EV", q: "อุปกรณ์ใดทำหน้าที่เก็บพลังงานไฟฟ้า?", a: "มอเตอร์ไฟฟ้า", b: "แบตเตอรี่", ans: "B" },
+      { id: 7, cat: "2. ส่วนประกอบของ EV", q: "อุปกรณ์ใดทำหน้าที่เปลี่ยนพลังงานไฟฟ้าเป็นพลังงานกลเพื่อขับเคลื่อนรถ?", a: "มอเตอร์ไฟฟ้า", b: "หม้อน้ำ", ans: "A" },
+      { id: 8, cat: "2. ส่วนประกอบของ EV", q: "อุปกรณ์ใดใช้เชื่อมต่อรถยนต์กับแหล่งชาร์จไฟ?", a: "ท่อไอเสีย", b: "หัวชาร์จ", ans: "B" },
+      { id: 9, cat: "2. ส่วนประกอบของ EV", q: "อินเวอร์เตอร์มีหน้าที่สำคัญอย่างไรในรถยนต์ไฟฟ้า?", a: "แปลงไฟฟ้าให้เหมาะกับการทำงานของมอเตอร์", b: "เก็บน้ำมันเชื้อเพลิง", ans: "A" },
+      { id: 10, cat: "2. ส่วนประกอบของ EV", q: "อุปกรณ์ใดใช้ควบคุมการทำงานของระบบไฟฟ้าในรถยนต์?", a: "พวงมาลัย", b: "ชุดควบคุมอิเล็กทรอนิกส์", ans: "B" },
+
+      // 3. หลักการทำงานของรถยนต์ไฟฟ้า
+      { id: 11, cat: "3. หลักการทำงานของ EV", q: "เมื่อเปิดรถยนต์ไฟฟ้า พลังงานจากแบตเตอรี่จะส่งไปยังส่วนใดเพื่อขับเคลื่อนรถ?", a: "มอเตอร์ไฟฟ้า", b: "ท่อไอเสีย", ans: "A" },
+      { id: 12, cat: "3. หลักการทำงานของ EV", q: "รถยนต์ไฟฟ้าใช้สิ่งใดในการขับเคลื่อนล้อ?", a: "สายพานเครื่องยนต์", b: "มอเตอร์ไฟฟ้า", ans: "B" },
+      { id: 13, cat: "3. หลักการทำงานของ EV", q: "เมื่อเหยียบคันเร่ง รถยนต์ไฟฟ้าจะทำอย่างไร?", a: "เพิ่มกำลังขับเคลื่อน", b: "หยุดการทำงานของแบตเตอรี่", ans: "A" },
+      { id: 14, cat: "3. หลักการทำงานของ EV", q: "ระบบเบรกแบบชาร์จไฟกลับ (Regenerative Braking) ช่วยอะไร?", a: "เพิ่มเสียงเครื่องยนต์", b: "นำพลังงานกลับไปเก็บในแบตเตอรี่", ans: "B" },
+      { id: 15, cat: "3. หลักการทำงานของ EV", q: "รถยนต์ไฟฟ้าแบบ BEV ขณะขับขี่ใช้การเผาไหม้น้ำมันหรือไม่?", a: "ไม่ใช้", b: "ใช้ตลอดเวลา", ans: "A" },
+
+      // 4. แบตเตอรี่และระบบการชาร์จไฟฟ้า
+      { id: 16, cat: "4. แบตเตอรี่และการชาร์จ", q: "หากแบตเตอรี่รถยนต์ไฟฟ้าใกล้หมดควรทำอย่างไร?", a: "ขับต่อไปเรื่อย ๆ", b: "หาสถานีชาร์จ", ans: "B" },
+      { id: 17, cat: "4. แบตเตอรี่และการชาร์จ", q: "การชาร์จรถยนต์ไฟฟ้ามีจุดประสงค์เพื่ออะไร?", a: "เพิ่มพลังงานให้แบตเตอรี่", b: "เพิ่มน้ำมันให้รถ", ans: "A" },
+      { id: 18, cat: "4. แบตเตอรี่และการชาร์จ", q: "หากสายชาร์จมีรอยชำรุดควรทำอย่างไร?", a: "ทดลองใช้งาน", b: "หยุดใช้และแจ้งเจ้าหน้าที่", ans: "B" },
+      { id: 19, cat: "4. แบตเตอรี่และการชาร์จ", q: "หากต้องการเดินทางไกลด้วยรถยนต์ไฟฟ้าควรวางแผนเรื่องใด?", a: "จุดแวะชาร์จไฟ", b: "จุดเติมน้ำมันดีเซล", ans: "A" },
+      { id: 20, cat: "4. แบตเตอรี่และการชาร์จ", q: "ควรใช้เครื่องชาร์จรถยนต์ไฟฟ้าแบบใด?", a: "เครื่องชาร์จที่ดัดแปลงเอง", b: "เครื่องชาร์จที่ได้มาตรฐานและเหมาะกับรถ", ans: "B" },
+
+      // 5. ข้อดีและข้อจำกัดของรถยนต์ไฟฟ้า
+      { id: 21, cat: "5. ข้อดีและข้อจำกัด EV", q: "รถยนต์ไฟฟ้าแบบ BEV มีข้อดีด้านใดขณะขับขี่?", a: "ไม่มีไอเสียจากท่อไอเสีย", b: "ปล่อยควันจากท่อไอเสีย", ans: "A" },
+      { id: 22, cat: "5. ข้อดีและข้อจำกัด EV", q: "ข้อจำกัดหนึ่งของรถยนต์ไฟฟ้าคืออะไร?", a: "ไม่ต้องชาร์จไฟ", b: "ต้องวางแผนการชาร์จ", ans: "B" },
+      { id: 23, cat: "5. ข้อดีและข้อจำกัด EV", q: "รถยนต์ไฟฟ้าช่วยลดมลพิษทางอากาศจากสิ่งใด?", a: "ควันจากท่อไอเสีย", b: "ฝุ่นจากธรรมชาติ", ans: "A" },
+      { id: 24, cat: "5. ข้อดีและข้อจำกัด EV", q: "การเดินทางในพื้นที่ที่มีสถานีชาร์จน้อยอาจเกิดปัญหาใด?", a: "เติมน้ำมันไม่ได้", b: "หาจุดชาร์จได้ยาก", ans: "B" },
+      { id: 25, cat: "5. ข้อดีและข้อจำกัด EV", q: "รถยนต์ไฟฟ้ามีเสียงขณะขับขี่โดยทั่วไปเป็นอย่างไร?", a: "เงียบกว่าเครื่องยนต์สันดาป", b: "เสียงดังจากการเผาไหม้", ans: "A" },
+
+      // 6. การวิเคราะห์และแก้ไขสถานการณ์เกี่ยวกับรถยนต์ไฟฟ้า
+      { id: 26, cat: "6. วิเคราะห์สถานการณ์ EV", q: "ขณะเดินทางแบตเตอรี่เหลือ 10% ควรทำอย่างไร?", a: "เร่งความเร็วให้ถึงจุดหมาย", b: "ค้นหาสถานีชาร์จใกล้ที่สุด", ans: "B" },
+      { id: 27, cat: "6. วิเคราะห์สถานการณ์ EV", q: "พบสายชาร์จมีประกายไฟ ควรทำอย่างไร?", a: "หยุดใช้งานและแจ้งเจ้าหน้าที่", b: "จับสายชาร์จออกทันที", ans: "A" },
+      { id: 28, cat: "6. วิเคราะห์สถานการณ์ EV", q: "หากสถานีชาร์จที่วางแผนไว้ไม่ว่าง ควรทำอย่างไร?", a: "จอดรอโดยไม่ตรวจสอบทางเลือก", b: "ค้นหาสถานีชาร์จสำรอง", ans: "B" },
+      { id: 29, cat: "6. วิเคราะห์สถานการณ์ EV", q: "หากต้องขับรถยนต์ไฟฟ้าขณะฝนตกหนัก ควรทำอย่างไร?", a: "ขับอย่างระมัดระวังและหลีกเลี่ยงพื้นที่น้ำท่วม", b: "ขับผ่านน้ำท่วมทันที", ans: "A" },
+      { id: 30, cat: "6. วิเคราะห์สถานการณ์ EV", q: "หากแบตเตอรี่รถยนต์ไฟฟ้ามีความผิดปกติ ควรทำอย่างไร?", a: "แกะซ่อมแบตเตอรี่ด้วยตนเอง", b: "นำรถเข้าตรวจสอบโดยช่างผู้เชี่ยวชาญ", ans: "B" }
+    ];
+
+    const WIN_MSGS = [
+      "สุดยอดนักซิ่ง! ตอบไวและแม่นยำมาก ลุยข้อต่อไปเลย! 🏎️💨",
+      "เข้าเส้นชัยแบบสวย ๆ! ความรู้เรื่อง EV ของคุณเยี่ยมมาก! 🏁",
+      "ไฟเขียวติดฉลุย! ตอบถูกต้องเป๊ะเลย เก่งสุด ๆ! ⚡",
+      "ฟอร์มร้อนแรงเหมือนรถแข่ง EV! สู้ต่อไปนะ! 🔥"
+    ];
+    const LOSE_MSGS = [
+      "ไม่เป็นไรนะนักแข่ง! เข้าพิทเช็กคำตอบแล้วลองซิ่งใหม่อีกรอบได้เลย! 💪",
+      "เกือบถึงเส้นชัยแล้ว! สะดุดนิดหน่อยไม่เป็นไร ลองกดเล่นใหม่อีกครั้งนะ! 🏁",
+      "ทุกสนามมีพลาดกันได้! จำข้อนี้ไว้แล้วลุยข้อต่อไปกันเลย! 🚗"
+    ];
+    const TIMEOUT_MSGS = [
+      "หมดเวลาแล้ว! ตั้งสติแล้วเหยียบคันเร่งตอบให้ทันใน 5 วินาทีนะ ลองใหม่อีกครั้ง! ⏱️",
+      "ช้าไปนิดเดียว! เข้าพิทเติมพลังแล้วลองซิ่งใหม่อีกรอบได้เลย! 💨"
+    ];
+
+    let currentQ = null;
+    let countdownTimer = null;
+    let questionTimer = null;
+    let selectedCat = "ALL";
+    let synth = null;
+
+    function playBeep(freq, dur = 0.15) {
+      try {
+        if (!synth) synth = new Tone.Synth().toDestination();
+        if (Tone.context.state !== 'running') Tone.start();
+        synth.triggerAttackRelease(freq, dur);
+      } catch (e) {}
+    }
+
+    function getBaseUrl() {
+      const saved = localStorage.getItem('ev_quiz_base_url');
+      if (saved && saved.trim()) return saved.trim().replace(/#.*$/, '').replace(/\?.*$/, '');
+      return window.location.origin + window.location.pathname;
+    }
+
+    function getQuestionUrl(id) {
+      return `${getBaseUrl()}?q=${id}`;
+    }
+
+    function openUrlModal() {
+      document.getElementById('base-url-input').value = getBaseUrl();
+      document.getElementById('url-modal').classList.remove('hidden');
+    }
+
+    function saveBaseUrl() {
+      const val = document.getElementById('base-url-input').value.trim();
+      if (val) localStorage.setItem('ev_quiz_base_url', val);
+      document.getElementById('url-modal').classList.add('hidden');
+      renderHome();
+    }
+
+    function resetBaseUrl() {
+      localStorage.removeItem('ev_quiz_base_url');
+      document.getElementById('url-modal').classList.add('hidden');
+      renderHome();
+    }
+
+    function renderFilters() {
+      const cats = ["ALL", ...new Set(QUESTIONS.map(x => x.cat))];
+      const el = document.getElementById('category-filters');
+      el.innerHTML = cats.map(c => `
+        <button onclick="setCat('${c}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+          selectedCat === c
+            ? 'bg-amber-500 text-slate-950 border-amber-400'
+            : 'bg-slate-800 text-slate-300 border-slate-600 hover:bg-slate-700'
+        }">${c === "ALL" ? "ทั้งหมด (30 ข้อ)" : c}</button>
+      `).join('');
+    }
+
+    function setCat(c) {
+      selectedCat = c;
+      renderFilters();
+      renderGrid();
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('qr-grid');
+      grid.innerHTML = '';
+      const list = selectedCat === "ALL" ? QUESTIONS : QUESTIONS.filter(x => x.cat === selectedCat);
+
+      list.forEach(item => {
+        const card = document.createElement('div');
+        card.className = "print-card rounded-2xl bg-slate-900/90 border border-slate-700 p-4 flex flex-col items-center text-center shadow-lg";
+        const url = getQuestionUrl(item.id);
+        card.innerHTML = `
+          <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-1">${item.cat}</span>
+          <h3 class="text-lg font-extrabold text-white mb-2">ข้อที่ ${item.id}</h3>
+          <div class="qr-box mb-3 cursor-pointer" id="qr-item-${item.id}" onclick="openQrModal(${item.id})" title="กดเพื่อขยายใหญ่"></div>
+          <p class="text-xs text-slate-300 line-clamp-2 mb-3 min-h-[32px]">${item.q}</p>
+          <div class="no-print flex gap-2 w-full mt-auto">
+            <button onclick="openQrModal(${item.id})" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-600">🔍 ขยาย QR</button>
+            <button onclick="startQuestion(${item.id})" class="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white">▶ เล่นข้อนี้</button>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        new QRCode(document.getElementById(`qr-item-${item.id}`), {
+          text: url,
+          width: 140,
+          height: 140,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      });
+    }
+
+    function openQrModal(id) {
+      const item = QUESTIONS.find(x => x.id === id);
+      const url = getQuestionUrl(id);
+      document.getElementById('modal-qr-title').textContent = `ข้อที่ ${item.id} : ${item.cat}`;
+      document.getElementById('modal-qr-sub').textContent = item.q;
+      document.getElementById('modal-qr-url').textContent = url;
+      const box = document.getElementById('modal-qr-container');
+      box.innerHTML = '';
+      new QRCode(box, {
+        text: url,
+        width: 240,
+        height: 240,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+      document.getElementById('modal-play-btn').onclick = () => {
+        document.getElementById('qr-modal').classList.add('hidden');
+        startQuestion(id);
+      };
+      document.getElementById('qr-modal').classList.remove('hidden');
+    }
+
+    function closeQrModal(e) {
+      if (e.target.id === 'qr-modal') document.getElementById('qr-modal').classList.add('hidden');
+    }
+
+    function renderHome() {
+      document.getElementById('current-base-url-label').textContent = `ลิงก์ที่ใช้สร้าง QR ปัจจุบัน: ${getBaseUrl()}`;
+      renderFilters();
+      renderGrid();
+    }
+
+    function clearTimers() {
+      clearInterval(countdownTimer);
+      clearInterval(questionTimer);
+    }
+
+    function goHome() {
+      clearTimers();
+      document.getElementById('quiz-view').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      history.replaceState({}, '', window.location.pathname);
+    }
+
+    function startQuestion(id) {
+      clearTimers();
+      currentQ = QUESTIONS.find(x => x.id === id) || QUESTIONS[0];
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('quiz-view').classList.remove('hidden');
+
+      document.getElementById('countdown-screen').classList.remove('hidden');
+      document.getElementById('question-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.add('hidden');
+
+      document.getElementById('quiz-badge').textContent = `ข้อที่ ${currentQ.id} / 30`;
+      document.getElementById('countdown-cat').textContent = currentQ.cat;
+
+      const l1 = document.getElementById('light-1');
+      const l2 = document.getElementById('light-2');
+      const l3 = document.getElementById('light-3');
+      const numEl = document.getElementById('countdown-number');
+
+      [l1, l2, l3].forEach(l => l.className = 'light-dot');
+
+      let count = 3;
+      numEl.textContent = count;
+      numEl.className = "text-7xl md:text-8xl font-extrabold text-red-500 leading-none my-2";
+      l1.classList.add('light-red');
+      playBeep(440, 0.15);
+
+      countdownTimer = setInterval(() => {
+        count--;
+        if (count === 2) {
+          numEl.textContent = "2";
+          numEl.className = "text-7xl md:text-8xl font-extrabold text-amber-400 leading-none my-2";
+          l2.classList.add('light-yellow');
+          playBeep(520, 0.15);
+        } else if (count === 1) {
+          numEl.textContent = "1";
+          numEl.className = "text-7xl md:text-8xl font-extrabold text-emerald-400 leading-none my-2";
+          l3.classList.add('light-green');
+          playBeep(660, 0.15);
+        } else {
+          clearInterval(countdownTimer);
+          numEl.textContent = "GO!";
+          playBeep(880, 0.25);
+          setTimeout(showQuestion, 250);
+        }
+      }, 1000);
+    }
+
+    function showQuestion() {
+      document.getElementById('countdown-screen').classList.add('hidden');
+      document.getElementById('question-screen').classList.remove('hidden');
+
+      document.getElementById('question-category').textContent = currentQ.cat;
+      document.getElementById('question-text').textContent = `${currentQ.id}. ${currentQ.q}`;
+      document.getElementById('text-a').textContent = currentQ.a;
+      document.getElementById('text-b').textContent = currentQ.b;
+
+      const totalMs = 5000;
+      let remainMs = totalMs;
+      const timerText = document.getElementById('timer-text');
+      const timerBar = document.getElementById('timer-bar');
+      timerBar.style.width = '100%';
+      timerText.textContent = '5.0 วิ';
+
+      questionTimer = setInterval(() => {
+        remainMs -= 100;
+        if (remainMs <= 0) {
+          clearInterval(questionTimer);
+          timerBar.style.width = '0%';
+          timerText.textContent = '0.0 วิ';
+          showResult('timeout');
+        } else {
+          timerBar.style.width = `${(remainMs / totalMs) * 100}%`;
+          timerText.textContent = `${(remainMs / 1000).toFixed(1)} วิ`;
+        }
+      }, 100);
+    }
+
+    function submitAnswer(choice) {
+      clearInterval(questionTimer);
+      if (choice === currentQ.ans) {
+        playBeep(1046, 0.25);
+        showResult('win');
+      } else {
+        playBeep(220, 0.3);
+        showResult('lose');
+      }
+    }
+
+    function showResult(status) {
+      document.getElementById('question-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.remove('hidden');
+
+      const icon = document.getElementById('result-icon');
+      const title = document.getElementById('result-title');
+      const msg = document.getElementById('result-message');
+      const ansEl = document.getElementById('result-answer');
+
+      const correctText = currentQ.ans === 'A' ? `A : ${currentQ.a}` : `B : ${currentQ.b}`;
+      ansEl.textContent = correctText;
+
+      if (status === 'win') {
+        icon.textContent = '🏆';
+        title.textContent = 'ตอบถูกต้อง!';
+        title.className = 'text-3xl font-extrabold mb-2 text-emerald-400';
+        msg.textContent = WIN_MSGS[Math.floor(Math.random() * WIN_MSGS.length)];
+      } else if (status === 'lose') {
+        icon.textContent = '💪';
+        title.textContent = 'ตอบยังไม่ถูกนะ';
+        title.className = 'text-3xl font-extrabold mb-2 text-amber-400';
+        msg.textContent = LOSE_MSGS[Math.floor(Math.random() * LOSE_MSGS.length)];
+      } else {
+        icon.textContent = '⏱️';
+        title.textContent = 'หมดเวลา!';
+        title.className = 'text-3xl font-extrabold mb-2 text-red-400';
+        msg.textContent = TIMEOUT_MSGS[Math.floor(Math.random() * TIMEOUT_MSGS.length)];
+      }
+    }
+
+    function retryCurrent() {
+      if (currentQ) startQuestion(currentQ.id);
+    }
+
+    // Init on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderHome();
+      const params = new URLSearchParams(window.location.search);
+      const qParam = parseInt(params.get('q'), 10);
+      if (qParam >= 1 && qParam <= QUESTIONS.length) {
+        startQuestion(qParam);
+      }
+    });
+  </script>
+</body>
+</html>
